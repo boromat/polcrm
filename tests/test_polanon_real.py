@@ -148,6 +148,20 @@ def test_client_name_without_its_legal_form_is_masked():
     assert "Kwiaciarnia" not in masked and "Testowa" not in masked
 
 
+def test_a_name_after_an_escape_written_out_in_a_note_is_masked():
+    """A note pasted from a log or a JSON export keeps its escapes written out, a line break as the
+    two characters \\n. polanon 0.4.3 read the escape's letter as part of the next word, so the
+    person and the client after it went to the model in the clear; 0.4.4 reads the escape as the
+    character it stands for, and the note comes back as it was written."""
+    m = privacy.polanon_masker(terms=["Auto Serwis Testowy"])
+    note = "Rozmowa:\\r\\nKatarzyna Testowska prosi o ofertę.\\nAuto Serwis Testowy czeka do piątku."
+    sent = m.mask_data({"note": note})
+    text = json.dumps(sent, ensure_ascii=False)
+    for value in ("Katarzyna", "Testowska", "Auto Serwis", "Testowy"):
+        assert value not in text
+    assert m.restore_data(sent) == {"note": note}
+
+
 def test_a_token_from_an_earlier_request_is_defused_also_after_this_one_handed_it_out():
     """By default polanon keeps a token the caller wrote as standing for itself only when it comes
     before the turn hands the same token out. A note saved with a token from an earlier request

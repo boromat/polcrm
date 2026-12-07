@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **A name after an escape written out in a note no longer goes out.** A note or an e-mail pasted
+  from a log or a JSON export keeps its escapes as two characters, a line break as `\n`, "ś" as
+  `\u015b`. polanon 0.4.3 read the escape's letter as part of the next word, so with masking on,
+  `Rozmowa:\r\nKatarzyna Testowska` in a tool result reached the model with the whole name in the
+  clear, and so did a client the CRM knows right after such an escape (`\nAuto Serwis Testowy`).
+  In the NER mode the first name still went out. polanon 0.4.4 reads `\n`, `\r`, `\t`, `\"`, `\/`
+  and `\uXXXX` as the characters they stand for, so the name is masked, and the note comes back as
+  it was written. `requirements.txt` pins polanon 0.4.6.
+
+### Fixed
+
+- **In the NER mode a note with escapes written out is masked no wider than its names.** polanon
+  0.4.3 took the words around such an escape into the name: `Kontakt:\nNowak Serwis` became one
+  company and `Jan Nowak.\nUwagi:\nbrak\nTermin` one person, so the model saw less of the note
+  than it was given. polanon 0.4.4 masks "Nowak Serwis" and "Jan Nowak" alone.
+
+### Changed
+
+- **polanon 0.4.6.** In the NER mode a history sent again with the next question is masked faster:
+  polanon's ML filter now remembers the texts it reviewed, and PolCRM keeps one anonymizer per
+  process. On a made-up history of 60 messages the next requests took about 0.1 s instead of 0.14 s.
+  The arbiter added in 0.4.5 (CLARIN-PL's FastPDN beside the spaCy model) is off by default and
+  PolCRM does not turn it on, so 0.4.6's fixes to it change nothing here. 0.4.6 also masks a
+  surname written after a token's colon (`<OSOBA_4:Kubiak>`), but not yet in PolCRM: the turn
+  starts with `plain_input=True`, which writes such text as `[OSOBA_4:Kubiak]` before the guards
+  read it, so the surname after the colon goes out as it did with 0.4.3.
+
 ## 1.2.1 - 2026-11-22
 
 ### Changed
