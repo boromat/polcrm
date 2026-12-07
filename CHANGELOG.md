@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **In the NER mode a surname after a token's colon no longer goes out.** This closes the gap
+  1.2.2's CHANGELOG named. A note can keep a token from an earlier answer with a surname written
+  after its colon, `<OSOBA_4:Kubiak>`. PolCRM starts each request's turn with `plain_input=True`,
+  which writes such text as `[OSOBA_4:Kubiak]` before the guards read it, and polanon 0.4.6 read
+  that as one word, so the spaCy model found no surname there and "Kubiak" reached the model in
+  the clear on every request. polanon 0.4.7 reads the colon there as a space: the surname is
+  masked, `[OSOBA_4:<OSOBA_1>]`, and comes back as `[OSOBA_4:Kubiak]`, while a case after the
+  colon, `[OSOBA_4:celownik]`, stays as written. Of polanon's 45 made-up sentences with a name
+  after a token's colon, 0 were masked through such a turn and 39 are now; what the spaCy model
+  does not read as a name still goes out, as anywhere else in the text. The rules-only mode, which
+  finds a person by a first name, masked such a lone surname neither before nor now.
+  `requirements.txt` pins polanon 0.4.7.
+
+### Changed
+
+- **polanon 0.4.7.** Only a token written in the text with a word after its colon reads
+  differently; everything else is masked as with 0.4.6, and the arbiter stays off.
+
 ## 1.2.2 - 2026-12-07
 
 ### Security

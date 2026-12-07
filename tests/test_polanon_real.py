@@ -162,6 +162,23 @@ def test_a_name_after_an_escape_written_out_in_a_note_is_masked():
     assert m.restore_data(sent) == {"note": note}
 
 
+def test_a_surname_after_a_tokens_colon_is_masked_in_the_ner_mode():
+    """A note can keep a token from an earlier answer with a surname written after its colon,
+    <OSOBA_4:Kubiak>. PolCRM starts its turn with plain_input=True, which writes such a token in
+    square brackets before the guards read it; polanon 0.4.6 read [OSOBA_4:Kubiak] as one word, so
+    the spaCy model found no surname there and it went to the model in the clear. 0.4.7 reads the
+    colon as a space there too; a case after the colon stays part of the token."""
+    try:
+        m = privacy.polanon_masker(with_ner=True)
+    except privacy.MaskingUnavailable:
+        pytest.skip("the NER mode needs spaCy and pl_core_news_md")
+    note = "Zadzwonić do <OSOBA_4:Kubiak> jutro rano i wysłać <OSOBA_4:celownik> ofertę."
+    sent = m.mask_data({"note": note})
+    assert "Kubiak" not in json.dumps(sent, ensure_ascii=False)
+    assert "[OSOBA_4:celownik]" in sent["note"]
+    assert m.restore_data(sent) == {"note": note.replace("<", "[").replace(">", "]")}
+
+
 def test_a_token_from_an_earlier_request_is_defused_also_after_this_one_handed_it_out():
     """By default polanon keeps a token the caller wrote as standing for itself only when it comes
     before the turn hands the same token out. A note saved with a token from an earlier request
