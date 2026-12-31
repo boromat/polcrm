@@ -146,11 +146,12 @@ Design rules:
 - **Fail closed.** If masking is on and polanon is missing or raises, `MaskingUnavailable` stops the
   request before the first call to the model (or before the next one, if it fails on a tool
   result). The user gets an error; nothing is sent in clear text.
-- **A person named again in another case.** polanon 0.4 masks such a mention as
-  `<OSOBA_1:celownik>`, and the model writes the token back as it got it. The answer gets the
-  name declined through polanon's own restore ("Janowi Kowalskiemu"); tool arguments get it as it
-  was masked, the case dropped (`restore_data(..., as_held=True)`), since the database keeps the
-  original spelling.
+- **A person named in another case.** polanon masks such a mention as `<OSOBA_1:celownik>`, since
+  0.7 also when it is the first one, and the mapping keeps the nominative, "Jan Kowalski". The
+  answer gets the name declined through polanon's own restore ("Janowi Kowalskiemu"), and so does
+  the text a tool saves (a note, a task's title). A search phrase (`privacy.SEARCH_ARGUMENTS`, the
+  `query` of `list_companies` and `search_global`) gets the name as the mapping holds it, the case
+  dropped (`restore_data(..., as_held=True)`), since the records mostly hold the nominative.
 - **A token already in the input is defused.** Numbering starts again in every request, so a
   token the history kept, a note in the database holds or the user typed becomes `[OSOBA_1]`
   before masking and is never restored to whoever gets `<OSOBA_1>` this time. PolCRM keeps the

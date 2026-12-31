@@ -190,6 +190,18 @@ def test_a_token_with_a_case_in_tool_arguments_gives_the_name_as_written():
     assert m.restore_data({"query": "<OSOBA_1:dopełniacz>", "limit": 5}) == {"query": "Jan Kowalski", "limit": 5}
 
 
+def test_a_token_with_a_case_in_a_saved_text_gives_the_name_declined():
+    """A note is read by people: "Spotkanie z Jan Kowalski" is not what the user dictated."""
+    m = make_masker()
+    m.mask("Jan Kowalski")
+    args = {"title": "Oferta dla <OSOBA_1:dopełniacz>", "content": "Spotkanie z <OSOBA_1:narzędnik>", "company_id": 3}
+    assert m.restore_data(args) == {
+        "title": "Oferta dla Jana Kowalskiego",
+        "content": "Spotkanie z Janem Kowalskim",
+        "company_id": 3,
+    }
+
+
 def test_an_unknown_token_with_a_case_is_left_and_reported():
     m = make_masker()
     m.mask("Jan Kowalski")

@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **polanon 0.7.0**, from 0.4.7. With masking on, more is replaced before anything goes to the
+  model: contract, customer and document numbers ("umowa nr 12/2026" goes out as
+  `umowa nr <NR_UMOWY_1>`), API keys named in words, and phone numbers as North America groups them.
+  Some values get another type, so another token: "Klient 600100200" is `<NR_KLIENTA_1>`, before
+  `<TELEFON_1>`. Order numbers after their word, 127.0.0.1 and addresses set aside for manuals are
+  sent as written, and so are a few other numbers that are nobody's. All of polanon's changes are in
+  its [CHANGELOG](https://github.com/boromat/polanon/blob/main/CHANGELOG.md).
+  `requirements.txt` pins polanon 0.7.0; where the NER mode is on, install `polanon[ner]==0.7.0`.
+- **A person first named in another case comes back in the nominative where the name stands alone.**
+  After "umowa z Piotrem Wiśniewskim" the model gets `<OSOBA_1:narzędnik>`, and a bare `<OSOBA_1>`
+  in its answer is "Piotr Wiśniewski", before "Piotrem Wiśniewskim"; a name polanon cannot decline
+  for sure is kept as written. The assistant also searches for the nominative, so it finds a record
+  kept as "Piotr Wiśniewski"; a note that has the name only in another case is not found by it. The
+  note in the system prompt tells the model what the case after the colon means and when to leave it
+  out.
+- Nothing has to be converted or indexed again: the mapping lives for one request, and the database
+  holds real values, never tokens.
+
+### Fixed
+
+- **A name in a note or a task the assistant saves keeps its case.** Tool arguments were restored
+  without the case of a token, which fits a search but not a text: "Spotkanie z
+  `<OSOBA_1:narzędnik>`" was saved as "Spotkanie z Piotr Wiśniewski". It happened when the person had
+  been named before, and with polanon 0.7 it would at the first mention too. Now only the search
+  phrase (`query`) drops the case; a title, a description and a note's content get the name declined.
+
 ## 1.2.3 - 2026-12-07
 
 ### Security

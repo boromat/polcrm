@@ -11,10 +11,10 @@ for the duration of one request and is used to:
 
 The masking itself is polanon's :class:`~polanon.MaskedTurn`, one per request: it keeps the mapping,
 masks client names the CRM knows (``known=``), writes a token already in the input as ``[OSOBA_1]``
-(``plain_input=True``) and restores. polanon 0.4 masks a person named again
-in another case as ``<OSOBA_1:celownik>``, and the model writes such a token back as it got it. In
-the answer the name comes back declined ("Janowi Kowalskiemu"); in tool arguments, which go to the
-database, it comes back as it was masked (``restore_data(..., as_held=True)``).
+(``plain_input=True``) and restores. A person named in another case than the nominative goes out as
+``<OSOBA_1:celownik>``, since polanon 0.7 also at the first mention, and the mapping keeps the
+nominative. In the answer, and in the text a tool saves, such a token comes back declined ("Janowi
+Kowalskiemu"); in a tool's search phrase it comes back as the mapping holds it ("Jan Kowalski").
 
 Rules (the same as in PolCV, https://github.com/boromat/polcv):
 
@@ -42,7 +42,9 @@ TOKENS_NOTE = (
     "firm w rozmowie i w wynikach narzedzi sa zastapione tokenami w nawiasach ostrych, np. <OSOBA_1>, "
     "<EMAIL_1>, <FIRMA_1>. Traktuj token jak prawdziwa wartosc. Gdy przekazujesz ja do narzedzia "
     "albo cytujesz w odpowiedzi, przepisz token dokladnie tak, jak jest zapisany - bez odmiany, bez "
-    "zmiany liter i bez spacji w srodku. Nie tworz nowych tokenow."
+    "zmiany liter i bez spacji w srodku. Token osoby moze miec po dwukropku przypadek: <OSOBA_1:celownik> "
+    "to ta sama osoba co <OSOBA_1>. Tam, gdzie osoba stoi sama (argument query, pole, lista, podpis), pisz "
+    "token bez przypadka. Token z dopiskiem :nazwisko to samo nazwisko tej osoby. Nie tworz nowych tokenow."
 )
 #: The same note for the English system prompt (see :func:`tokens_note`).
 TOKENS_NOTE_EN = (
@@ -50,13 +52,21 @@ TOKENS_NOTE_EN = (
     "numbers and company names in the conversation and in tool results are replaced with tokens in angle "
     "brackets, e.g. <OSOBA_1>, <EMAIL_1>, <FIRMA_1>. Treat a token as the real value. When you pass it to a "
     "tool or quote it in your answer, copy the token exactly as it is written - do not change its letters "
-    "and do not add spaces inside. Do not create new tokens."
+    "and do not add spaces inside. A person's token may carry a Polish grammatical case after a colon: "
+    "<OSOBA_1:celownik> is the same person as <OSOBA_1>. In an English sentence, and where the person stands "
+    "alone (the query argument, a field, a list, a signature), write the token without the case. A token "
+    "with :nazwisko stands for that person's surname alone. Do not create new tokens."
 )
 
 
 def tokens_note(lang: str | None = None) -> str:
     """TOKENS_NOTE in the language of the current request (the assistant answers in that language)."""
     return TOKENS_NOTE_EN if (lang or i18n.current_language()) == "en" else TOKENS_NOTE
+
+
+#: Tool arguments compared with what the records hold (list_companies, search_global). Every other
+#: string a tool takes is text it saves, such as a note's content or a task's title.
+SEARCH_ARGUMENTS = frozenset({"query"})
 
 
 class MaskingUnavailable(RuntimeError):
@@ -135,8 +145,8 @@ class Masker:
     as ``[OSOBA_1]`` and never restored to whoever gets ``<OSOBA_1>`` this time. Around the turn
     PolCRM adds what it leaves to the caller: any failure is :class:`MaskingUnavailable` with a
     message in the interface language, a text that is empty or not a string passes as it is, a
-    date or a ``Decimal`` in a tool result is masked as the text it is sent as, and tool arguments
-    come back as the records hold them.
+    date or a ``Decimal`` in a tool result is masked as the text it is sent as, and a search phrase
+    in tool arguments comes back without the case.
     """
 
     def __init__(self, turn: MaskedTurn) -> None:
@@ -187,10 +197,14 @@ class Masker:
     def restore_data(self, value: Any) -> Any:
         """Restore tokens inside a JSON-like value (tool call arguments).
 
-        A tool searches the database, which holds the original spelling, so a token with a case
-        gives the value as it was masked, ``<OSOBA_1:dopełniacz>`` "Jan Kowalski", not declined.
+        A search phrase (:data:`SEARCH_ARGUMENTS`) is looked up in the database, so a token with a
+        case gives the name as the mapping holds it, ``<OSOBA_1:narzędnik>`` "Jan Kowalski". Any
+        other text is saved for people to read, so the name is declined as in the answer: "Spotkanie
+        z <OSOBA_1:narzędnik>" is saved as "Spotkanie z Janem Kowalskim".
         """
-        return self.turn.restore_data(value, as_held=True)
+        if not isinstance(value, dict):
+            return self.turn.restore_data(value)
+        return {k: self.turn.restore_data(v, as_held=k in SEARCH_ARGUMENTS) for k, v in value.items()}
 
     def unknown_tokens(self, text: str) -> list[str]:
         """Tokens in a model answer the request never handed out, each without its case, sorted."""
