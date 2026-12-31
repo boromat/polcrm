@@ -192,7 +192,7 @@ def test_a_token_from_an_earlier_request_is_defused_also_after_this_one_handed_i
 
 
 def test_a_person_named_again_in_another_case_comes_back_declined():
-    """polanon 0.4 masks the second mention as <OSOBA_1:celownik>; the answer shows the name."""
+    """polanon masks the second mention as <OSOBA_1:celownik>; the answer shows the name."""
     m = privacy.polanon_masker()
     assert m.mask("Jan Testowski zamówił audyt strony.") == "<OSOBA_1> zamówił audyt strony."
     masked = m.mask("Wyślij Janowi Testowskiemu ofertę.")
@@ -200,3 +200,81 @@ def test_a_person_named_again_in_another_case_comes_back_declined():
     assert m.restore(masked) == "Wyślij Janowi Testowskiemu ofertę."
     assert m.restore_data({"query": "<OSOBA_1:celownik>"}) == {"query": "Jan Testowski"}
     assert m.unknown_tokens(masked) == []
+
+
+def test_a_person_first_named_in_another_case_is_kept_in_the_nominative():
+    """polanon 0.7 gives the first mention its case too and keeps the nominative in the mapping, so
+    a token the model writes alone, in a list or a field, is not "Piotrem Wiśniewskim"."""
+    m = privacy.polanon_masker()
+    question = "Umowa zawarta z Piotrem Wiśniewskim, oddzwoń."
+    masked = m.mask(question)
+    assert masked == "Umowa zawarta z <OSOBA_1:narzędnik>, oddzwoń."
+    assert m.mapping == {"<OSOBA_1>": "Piotr Wiśniewski"}
+    assert m.restore(masked) == question
+    assert m.restore("Kontakt: <OSOBA_1>") == "Kontakt: Piotr Wiśniewski"
+    assert m.unknown_tokens(masked) == []
+
+
+def test_a_dictated_note_is_saved_as_dictated_and_a_search_gets_the_nominative(monkeypatch):
+    """With polanon 0.7 the first mention carries a case, and restoring every tool argument without
+    it would save "Spotkanie z Piotr Wiśniewski"."""
+    seen = []
+    monkeypatch.setattr(ai_assistant, "execute_tool", lambda name, args, *a, **k: seen.append(args) or {"ok": True})
+    requests = []
+
+    def model(messages):
+        requests.append(json.dumps(messages, ensure_ascii=False))
+        if len(requests) > 1:
+            return {"choices": [{"message": {"content": "Dodano notatkę: spotkanie z <OSOBA_1:narzędnik>."}}]}
+        token = TOKEN_RE.search(messages[-1]["content"])[0]
+        calls = [("search_global", {"query": token}), ("add_note", {"content": f"Spotkanie z {token}"})]
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": "",
+                        "tool_calls": [
+                            {"id": name, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+                            for name, args in calls
+                        ],
+                    }
+                }
+            ]
+        }
+
+    result = ai_assistant.run_conversation(
+        "Zanotuj: spotkanie z Piotrem Wiśniewskim",
+        [],
+        models={},
+        db=None,
+        finance_helpers=None,
+        masker=privacy.polanon_masker(),
+        call=model,
+    )
+
+    assert all("Wiśniewsk" not in r for r in requests)
+    assert seen == [{"query": "Piotr Wiśniewski"}, {"content": "Spotkanie z Piotrem Wiśniewskim"}]
+    assert result["reply"] == "Dodano notatkę: spotkanie z Piotrem Wiśniewskim."
+
+
+def test_a_surname_token_is_restored_and_defused():
+    """A surname alone goes out as <OSOBA_1:nazwisko> with its case (polanon 0.5)."""
+    m = privacy.polanon_masker()
+    text = "Spotkanie z Piotrem Wiśniewskim. Wiśniewskiemu wyślij ofertę."
+    masked = m.mask(text)
+    assert masked == "Spotkanie z <OSOBA_1:narzędnik>. <OSOBA_1:nazwisko:celownik> wyślij ofertę."
+    assert m.restore(masked) == text
+    assert m.restore_data({"query": "<OSOBA_1:nazwisko:celownik>"}) == {"query": "Wiśniewski"}
+    assert m.unknown_tokens(masked) == []
+    assert privacy.polanon_masker().mask("Pisał <OSOBA_1:nazwisko:celownik>") == "Pisał [OSOBA_1:nazwisko:celownik]"
+
+
+def test_a_tool_result_keeps_what_the_model_works_with():
+    """Dates, ids, links, stages and invoice numbers stay readable next to the masked values; a
+    customer's or a contract's number in a text does not (polanon 0.6)."""
+    m = privacy.polanon_masker(terms=["Kwiaciarnia Testowa"])
+    row = {"id": 42, "deadline": "2026-12-31", "payment_number": "P-2026-0012", "stage": "client", "url": "/tasks/42"}
+    result = {**row, "company_name": "Kwiaciarnia Testowa", "title": "Klient 600100200, umowa nr 12/2026"}
+    sent = m.mask_data(result)
+    assert sent == {**row, "company_name": "<FIRMA_1>", "title": "Klient <NR_KLIENTA_1>, umowa nr <NR_UMOWY_1>"}
+    assert m.restore_data(sent) == result
