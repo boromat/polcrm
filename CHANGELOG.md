@@ -2,16 +2,23 @@
 
 ## Unreleased
 
+With masking on, the assistant sends less to the model, and a name keeps its grammatical case in
+what it writes: contract and customer numbers go out as tokens, and a dictated "spotkanie z Piotrem
+Wiśniewskim" is saved in those words. With masking off nothing changes, and there is nothing to
+convert after the upgrade.
+
 ### Changed
 
-- **polanon 0.7.0**, from 0.4.7. With masking on, more is replaced before anything goes to the
+- **polanon 0.7.1**, from 0.4.7. With masking on, more is replaced before anything goes to the
   model: contract, customer and document numbers ("umowa nr 12/2026" goes out as
   `umowa nr <NR_UMOWY_1>`), API keys named in words, and phone numbers as North America groups them.
   Some values get another type, so another token: "Klient 600100200" is `<NR_KLIENTA_1>`, before
   `<TELEFON_1>`. Order numbers after their word, 127.0.0.1 and addresses set aside for manuals are
   sent as written, and so are a few other numbers that are nobody's. All of polanon's changes are in
   its [CHANGELOG](https://github.com/boromat/polanon/blob/main/CHANGELOG.md).
-  `requirements.txt` pins polanon 0.7.0; where the NER mode is on, install `polanon[ner]==0.7.0`.
+  0.7.1 adds one fix to 0.7.0, in `mask_known_values`, which PolCRM does not call: it masks the
+  history anew with every question. `requirements.txt` pins polanon 0.7.1; where the NER mode is on,
+  install `polanon[ner]==0.7.1`.
 - **A person first named in another case comes back in the nominative where the name stands alone.**
   After "umowa z Piotrem Wiśniewskim" the model gets `<OSOBA_1:narzędnik>`, and a bare `<OSOBA_1>`
   in its answer is "Piotr Wiśniewski", before "Piotrem Wiśniewskim"; a name polanon cannot decline
