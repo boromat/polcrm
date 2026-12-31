@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-12-31
 
 With masking on, the assistant sends less to the model, and a name keeps its grammatical case in
 what it writes: contract and customer numbers go out as tokens, and a dictated "spotkanie z Piotrem
